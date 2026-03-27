@@ -1,0 +1,9 @@
+# Helm chart for all NovaPay microservices
+# Used by ArgoCD to deploy/reconcile state in EKS
+
+apiVersion: v2
+name: novapay-platform
+description: NovaPay Fintech Microservices Platform
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

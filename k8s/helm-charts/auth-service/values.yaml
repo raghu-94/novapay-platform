@@ -1,0 +1,47 @@
+# Default values — overridden by values-dev.yaml / values-prod.yaml
+replicaCount: 1
+
+image:
+  repository: ""     # injected by CI/CD from Terraform ECR output
+  tag: "latest"      # overwritten by CI with git SHA
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 3001
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+# Kubernetes probes — critical for zero-downtime deployments
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 3001
+  initialDelaySeconds: 15
+  periodSeconds: 20
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 3001
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+env:
+  NODE_ENV: production
+
+# Blue/Green labels — used to switch traffic between versions
+version: blue

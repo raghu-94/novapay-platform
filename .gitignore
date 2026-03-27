@@ -1,0 +1,20 @@
+# Project 01 — NovaPay Platform
+## What needs to go into .gitignore
+node_modules/
+*.env
+.env.local
+dist/
+coverage/
+
+# Project 02 — ShopStream Infra
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfstate.lock.info
+.terraform.lock.hcl
+*.tfvars          # never commit — contains sensitive values like passwords
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json

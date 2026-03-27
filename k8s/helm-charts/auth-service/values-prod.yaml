@@ -1,0 +1,23 @@
+# Production overrides — used by ArgoCD for prod deployments
+replicaCount: 3        # 3 replicas for high availability in prod
+
+image:
+  repository: "YOUR_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/dev/auth-service"
+  tag: ""              # CI/CD fills this in with the git SHA
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+env:
+  NODE_ENV: production

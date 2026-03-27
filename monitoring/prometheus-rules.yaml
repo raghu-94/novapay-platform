@@ -1,0 +1,93 @@
+# PrometheusRule CRDs — SLO-based alerting for NovaPay platform
+# Installed via kube-prometheus-stack Helm chart on EKS
+# These fire to AlertManager → Slack channel
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: novapay-slo-alerts
+  namespace: novapay
+  labels:
+    release: kube-prometheus-stack   # required for prometheus-operator to pick up this rule
+spec:
+  groups:
+    # ── DORA Metrics Alerts ─────────────────────────────────────
+    - name: novapay.dora
+      rules:
+        - alert: NovaPayHighChangeFailureRate
+          expr: |
+            (
+              sum(rate(transaction_total{status="failed"}[1h]))
+              /
+              sum(rate(transaction_total[1h]))
+            ) > 0.05
+          for: 10m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "NovaPay Change Failure Rate exceeded 5%"
+            description: "Change failure rate is {{ $value | humanizePercentage }} — SLO breach (target <5%). Check recent deployments."
+
+        - alert: NovaPayHighDeploymentLatency
+          expr: histogram_quantile(0.95, sum(rate(transaction_processing_duration_seconds_bucket[5m])) by (le)) > 2
+          for: 5m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "Transaction p95 latency above 2 seconds"
+            description: "p95 transaction latency is {{ $value }}s. Investigate auth-service or payment-service."
+
+    # ── Service SLO: Error Rate ─────────────────────────────────
+    - name: novapay.slo.errors
+      rules:
+        - alert: AuthServiceHighErrorRate
+          expr: |
+            sum(rate(auth_http_requests_total{status=~"5.."}[5m]))
+            /
+            sum(rate(auth_http_requests_total[5m])) > 0.01
+          for: 5m
+          labels:
+            severity: critical
+            service: auth-service
+          annotations:
+            summary: "auth-service error rate > 1%"
+            description: "auth-service is returning {{ $value | humanizePercentage }} errors. SLO breach — immediate action required."
+
+        - alert: PaymentServiceHighErrorRate
+          expr: |
+            sum(rate(payment_http_requests_total{status=~"5.."}[5m]))
+            /
+            sum(rate(payment_http_requests_total[5m])) > 0.01
+          for: 5m
+          labels:
+            severity: critical
+            service: payment-service
+          annotations:
+            summary: "payment-service error rate > 1%"
+            description: "payment-service is returning {{ $value | humanizePercentage }} errors. Revenue impact — escalate immediately."
+
+    # ── Pod Stability ───────────────────────────────────────────
+    - name: novapay.pods
+      rules:
+        - alert: NovaPayPodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="novapay"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "Pod {{ $labels.pod }} is crash-looping"
+            description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has restarted {{ $value }} times in 15 minutes."
+
+        - alert: NovaPayPodNotReady
+          expr: |
+            kube_pod_status_ready{namespace="novapay", condition="true"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} is not ready"
+            description: "Pod {{ $labels.pod }} has been not ready for 5 minutes."

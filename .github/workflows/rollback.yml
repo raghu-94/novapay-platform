@@ -1,0 +1,89 @@
+name: Blue/Green Rollback
+
+# Triggered manually from GitHub Actions UI or via API
+# Use this when ArgoCD auto-sync needs to be bypassed for emergency rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service to rollback (or "all")'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - auth-service
+          - payment-service
+          - notification-service
+          - gateway-service
+          - transaction-service
+          - account-service
+      previous_sha:
+        description: 'Previous stable SHA to roll back to'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'prod'
+        type: choice
+        options: [prod, staging, dev]
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  rollback:
+    name: Rollback ${{ inputs.service }} → ${{ inputs.previous_sha }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Configure AWS via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Checkout GitOps repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/novapay-gitops
+          token: ${{ secrets.GITOPS_TOKEN }}
+
+      - name: Revert image tag(s) in GitOps repo
+        run: |
+          SHA="${{ inputs.previous_sha }}"
+          ENV="${{ inputs.environment }}"
+          TARGET="${{ inputs.service }}"
+
+          if [ "$TARGET" == "all" ]; then
+            SERVICES=("auth-service" "payment-service" "notification-service" "gateway-service" "transaction-service" "account-service")
+          else
+            SERVICES=("$TARGET")
+          fi
+
+          for SVC in "${SERVICES[@]}"; do
+            FILE="environments/${ENV}/${SVC}/values-${ENV}.yaml"
+            if [ -f "$FILE" ]; then
+              sed -i "s|tag:.*|tag: ${SHA}|" "$FILE"
+              echo "Rolled back $SVC to SHA ${SHA}"
+            fi
+          done
+
+          git config user.email "ci@novapay.com"
+          git config user.name "NovaPay CI Bot"
+          git add .
+          git diff --staged --quiet || git commit -m "rollback: revert ${{ inputs.service }} to ${{ inputs.previous_sha }} [manual]"
+          git push
+
+      - name: Slack — Rollback Notification
+        run: |
+          curl -s -X POST ${{ secrets.SLACK_WEBHOOK_URL }} \
+            -H 'Content-type: application/json' \
+            -d '{
+              "text": "⏪ *ROLLBACK* triggered for *${{ inputs.service }}* in *${{ inputs.environment }}*\n*Reverted to SHA:* `${{ inputs.previous_sha }}`\n*Triggered by:* ${{ github.actor }}\nArgoCD will reconcile within 2 minutes."
+            }'

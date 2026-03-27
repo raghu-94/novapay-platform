@@ -1,0 +1,82 @@
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+---
+# ── Deployment: {{ $name }} ──────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $name }}
+    chart: {{ $.Chart.Name }}-{{ $.Chart.Version }}
+    heritage: {{ $.Release.Service }}
+    release: {{ $.Release.Name }}
+spec:
+  replicas: {{ $svc.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+        version: blue   # ArgoCD manages blue/green via gitops-configs override
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port:   "{{ $svc.port }}"
+        prometheus.io/path:   "/metrics"
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.global.ecrRegistry }}/{{ $name }}:{{ $svc.tag }}"
+          imagePullPolicy: Always
+          ports:
+            - containerPort: {{ $svc.port }}
+          env:
+            - name: PORT
+              value: "{{ $svc.port }}"
+            - name: NODE_ENV
+              value: {{ $.Values.global.environment }}
+          envFrom:
+            - secretRef:
+                name: {{ $name }}-secrets
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ $svc.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ $svc.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              memory: {{ $svc.resources.requests.memory }}
+              cpu:    {{ $svc.resources.requests.cpu }}
+            limits:
+              memory: {{ $svc.resources.limits.memory }}
+              cpu:    {{ $svc.resources.limits.cpu }}
+---
+# ── Service: {{ $name }} ─────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $name }}
+spec:
+  selector:
+    app: {{ $name }}
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: {{ $svc.port }}
+  type: ClusterIP
+{{- end }}
+{{- end }}

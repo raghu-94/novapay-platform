@@ -1,0 +1,69 @@
+# Default values — overridden by environment-specific values files in novapay-gitops repo
+
+global:
+  ecrRegistry: ""        # Set to: <account-id>.dkr.ecr.ap-south-1.amazonaws.com/novapay
+  environment: dev
+  imageTag: latest
+
+services:
+  auth-service:
+    enabled: true
+    port: 3001
+    replicas: 2
+    tag: latest
+    resources:
+      requests: { memory: "64Mi", cpu: "50m" }
+      limits:   { memory: "128Mi", cpu: "200m" }
+
+  payment-service:
+    enabled: true
+    port: 3002
+    replicas: 2
+    tag: latest
+    resources:
+      requests: { memory: "64Mi", cpu: "50m" }
+      limits:   { memory: "128Mi", cpu: "200m" }
+
+  notification-service:
+    enabled: true
+    port: 3003
+    replicas: 1
+    tag: latest
+    resources:
+      requests: { memory: "32Mi", cpu: "25m" }
+      limits:   { memory: "64Mi", cpu: "100m" }
+
+  gateway-service:
+    enabled: true
+    port: 3000
+    replicas: 2
+    tag: latest
+    resources:
+      requests: { memory: "64Mi", cpu: "50m" }
+      limits:   { memory: "128Mi", cpu: "200m" }
+
+  transaction-service:
+    enabled: true
+    port: 3004
+    replicas: 2
+    tag: latest
+    resources:
+      requests: { memory: "64Mi", cpu: "50m" }
+      limits:   { memory: "128Mi", cpu: "200m" }
+
+  account-service:
+    enabled: true
+    port: 3005
+    replicas: 2
+    tag: latest
+    resources:
+      requests: { memory: "64Mi", cpu: "50m" }
+      limits:   { memory: "128Mi", cpu: "200m" }
+
+ingress:
+  enabled: true
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+  host: ""   # Set to your Route53 domain, e.g. api.novapay.in
